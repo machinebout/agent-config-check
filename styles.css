@@ -1,0 +1,10 @@
+.acc-modal .acc-file { margin: 0.8em 0; }
+.acc-modal .acc-path { font-family: var(--font-monospace); font-weight: 600; }
+.acc-modal .acc-ok { color: var(--text-success); }
+.acc-modal .acc-row { display: flex; gap: 0.6em; align-items: baseline; margin: 0.3em 0 0.3em 0.8em; }
+.acc-modal .acc-tag { font-size: var(--font-ui-smaller); font-weight: 700; min-width: 3.2em; }
+.acc-modal .acc-warn .acc-tag { color: var(--text-warning); }
+.acc-modal .acc-info .acc-tag { color: var(--text-muted); }
+.acc-modal .acc-line { white-space: nowrap; cursor: pointer; }.acc-modal .acc-bad .acc-tag { color: var(--text-error); }
+.acc-modal .acc-ok .acc-tag { color: var(--text-success); }
+.acc-modal .acc-bar { margin-bottom: 0.6em; }
