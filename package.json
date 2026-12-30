@@ -1,0 +1,11 @@
+{
+  "name": "agent-config-check",
+  "version": "1.0.0",
+  "description": "Obsidian plugin: check .mcp.json, .claude/settings.json hooks and permissions, subagents and skills in a vault.",
+  "main": "main.js",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "author": "Machine Bout",
+  "license": "MIT"
+}
