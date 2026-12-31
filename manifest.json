@@ -1,10 +1,11 @@
 {
   "id": "agent-config-check",
   "name": "Agent Config Check",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "minAppVersion": "1.5.0",
   "description": "Check .mcp.json, settings.json hooks and permission rules, subagent and skill files for mistakes that make coding agents skip them.",
   "author": "Machine Bout",
   "authorUrl": "https://github.com/machinebout",
-  "isDesktopOnly": false
+  "isDesktopOnly": false,
+  "fundingUrl": "https://machinebout.gumroad.com/l/support-obsidian-plugins"
 }
