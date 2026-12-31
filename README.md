@@ -36,6 +36,11 @@ The plugin works fully offline. It makes no network requests, collects nothing, 
 
 `main.js` is built from `lib/` and `src/plugin.js` with `npm run build` (plain Node, no dependencies).
 
+## Pro (optional, paid)
+All checks are free and stay free. The **Agent File Check Pro** key (US$9, paid once, [get a key](https://machinebout.gumroad.com/l/agent-file-check-pro)) adds **Fix hook names** here: misspelled hook events (`PreTooluse` to `PreToolUse`) and lowercase tool names in matchers (`bash` to `Bash`) are corrected in `.claude/settings.json`, after a preview. The file is written only when the result is still valid JSON. The same key unlocks Sync agent files and Copy report as Markdown in the Agent File Check plugin, plus a Vault Kit of ready agent files.
+
+Paste the key in Settings > Agent Config Check > License key and press Verify. That sends one request to Gumroad's license API (api.gumroad.com) with only the key; the checks themselves make no network requests.
+
 ## Install
 
 From Obsidian: Settings, Community plugins, Browse, search for "Agent Config Check".

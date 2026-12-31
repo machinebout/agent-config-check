@@ -247,6 +247,7 @@ function check(text) {
       add("bad", "hook-event", nthLine(text, new RegExp("\"" + escRe(ev) + "\"\\s*:"), 0),
         JSON.stringify(ev) + ": not a hook event Claude Code knows, so these hooks never run." +
         (near ? " Did you mean " + JSON.stringify(near) + "?" : " Event names are case sensitive."));
+      if (near) out[out.length - 1].fix = { find: "()" + escRe(JSON.stringify(ev)) + "(?=\\s*:)", to: JSON.stringify(near), what: JSON.stringify(ev) + " to " + JSON.stringify(near) };
     }
     if (!Array.isArray(hooks[ev])) return;
     hooks[ev].forEach(function (entry) {
@@ -285,6 +286,12 @@ function check(text) {
           add("warn", "matcher-case", nthLine(text, new RegExp("\"matcher\"\\s*:\\s*" + escRe(JSON.stringify(m))), 0),
             "\"matcher\": " + JSON.stringify(m) + " matches nothing: matching is case sensitive and tool names are capitalized. Use " +
             fix.map(function (x) { return JSON.stringify(x); }).join(", ") + ".");
+          var fixedM = m.replace(/[^|,]+/g, function (part) {
+            var t = part.trim();
+            var f = TOOL_NAMES.filter(function (x) { return x !== t && x.toLowerCase() === t; })[0];
+            return f ? part.replace(t, f) : part;
+          });
+          out[out.length - 1].fix = { find: "(\"matcher\"\\s*:\\s*)" + escRe(JSON.stringify(m)), to: JSON.stringify(fixedM), what: "matcher " + JSON.stringify(m) + " to " + JSON.stringify(fixedM) };
         }
       }
     });
@@ -613,7 +620,7 @@ const agent = __req("agent");
 const skill = __req("skill");
 const perms = __req("permissions");
 
-const DEFAULTS = { showOk: false };
+const DEFAULTS = { showOk: false, licenseKey: "", pro: false };
 const LABEL = { bad: "ERROR", warn: "CHECK", info: "INFO", ok: "OK" };
 
 function joinPath(a, b) {
@@ -627,12 +634,125 @@ function checkText(kind, text) {
   return agent.check(text, { plugin: kind === "plugin-agent" });
 }
 
+// ---- Agent File Check Pro key (optional, paid once) also unlocks: Fix hook event names and matcher case ----
+const ACC_PRO_PRODUCT_ID = "dWjDMCG9GG-iupbyE462xw==";
+const ACC_PRO_URL = "https://machinebout.gumroad.com/l/agent-file-check-pro";
+
+// Applies the safe fixes of one settings file. Returns null when nothing changed or the result is not valid JSON.
+function applyFixes(text, fixes) {
+  let t = text;
+  const done = [];
+  for (const f of fixes) {
+    const re = new RegExp(f.find);
+    if (!re.test(t)) continue;
+    t = t.replace(re, (all, pre) => (pre || "") + f.to);
+    done.push(f.what);
+  }
+  if (!done.length) return null;
+  try { JSON.parse(t); } catch (e) { return null; }
+  return { text: t, done: done };
+}
+
+async function verifyAccLicense(key) {
+  const k = String(key || "").trim();
+  if (!k) return { ok: false, msg: "Paste the license key from your receipt first." };
+  try {
+    const r = await obsidian.requestUrl({
+      url: "https://api.gumroad.com/v2/licenses/verify",
+      method: "POST",
+      contentType: "application/x-www-form-urlencoded",
+      body: "product_id=" + encodeURIComponent(ACC_PRO_PRODUCT_ID) + "&license_key=" + encodeURIComponent(k) + "&increment_uses_count=false",
+      throw: false
+    });
+    let j = null;
+    try { j = r.json; } catch (e) { j = null; }
+    const p = j && j.purchase;
+    if (j && j.success && p && !p.refunded && !p.chargebacked && !p.disputed) return { ok: true, msg: "Pro is on. Thank you!" };
+    return { ok: false, msg: "This key was not accepted. Check it against your receipt email." };
+  } catch (e) {
+    return { ok: false, msg: "Could not reach the license check. Are you online?" };
+  }
+}
+
+class ProModal extends obsidian.Modal {
+  constructor(app, plugin) { super(app); this.plugin = plugin; }
+  onOpen() {
+    const c = this.contentEl;
+    c.empty();
+    c.createEl("h3", { text: "Agent File Check Pro" });
+    c.createEl("p", { text: "One key, paid once, unlocks Fix hook names here (misspelled hook events and lowercase tool names in matchers are corrected in settings.json, with a preview first), plus Sync agent files and Copy report as Markdown in the Agent File Check plugin and a Vault Kit of ready agent files. All checks stay free." });
+    const a = c.createEl("a", { text: "Get a license key (paid once, US$9)", href: ACC_PRO_URL });
+    a.setAttr("target", "_blank");
+    c.createEl("p", { text: "Already have a key? Paste it here. It is checked once with Gumroad's license service; nothing else is sent." });
+    const inp = c.createEl("input", { type: "text", placeholder: "License key" });
+    inp.addClass("acc-key");
+    const msg = c.createDiv();
+    const b = c.createEl("button", { text: "Verify", cls: "mod-cta" });
+    b.addEventListener("click", async () => {
+      msg.setText("Checking...");
+      const r = await this.plugin.setLicense(inp.value);
+      msg.setText(r.msg);
+      if (r.ok) window.setTimeout(() => this.close(), 900);
+    });
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
+class FixModal extends obsidian.Modal {
+  constructor(app, plugin, plan) { super(app); this.plugin = plugin; this.plan = plan; }
+  onOpen() {
+    const c = this.contentEl;
+    c.empty();
+    c.addClass("acc-modal");
+    c.createEl("h2", { text: "Fix hook names" });
+    if (!this.plan.length) {
+      c.createEl("p", { text: "Nothing to fix automatically: no misspelled hook events or lowercase matcher tool names with a clear correction." });
+      return;
+    }
+    for (const x of this.plan) {
+      const box = c.createDiv({ cls: "acc-file" });
+      box.createDiv({ cls: "acc-path", text: x.path });
+      for (const w of x.done) box.createDiv({ cls: "acc-row acc-warn", text: "Change " + w });
+    }
+    const n = this.plan.reduce((k, x) => k + x.done.length, 0);
+    const b = c.createEl("button", { text: "Apply " + n + (n === 1 ? " fix" : " fixes"), cls: "mod-cta" });
+    b.addEventListener("click", async () => {
+      for (const x of this.plan) await this.plugin.app.vault.adapter.write(x.path, x.text);
+      new obsidian.Notice("Fixed " + n + (n === 1 ? " item" : " items") + ". Restart Claude Code to load the changed settings.");
+      this.close();
+    });
+  }
+  onClose() { this.contentEl.empty(); }
+}
+
 class AgentConfigCheck extends obsidian.Plugin {
   async onload() {
     this.settings = Object.assign({}, DEFAULTS, await this.loadData());
     this.addRibbonIcon("shield-check", "Check agent config files", () => this.checkAll());
     this.addCommand({ id: "check-all", name: "Check agent config files in this vault", callback: () => this.checkAll() });
+    this.addCommand({ id: "fix-hooks", name: "Fix hook event names and matcher case (Pro)", callback: () => this.fixHooks() });
     this.addSettingTab(new SettingTab(this.app, this));
+  }
+
+  async setLicense(key) {
+    const r = await verifyAccLicense(key);
+    this.settings.licenseKey = String(key || "").trim();
+    this.settings.pro = r.ok;
+    await this.saveData(this.settings);
+    return r;
+  }
+
+  async fixHooks() {
+    if (!this.settings.pro) { new ProModal(this.app, this).open(); return; }
+    const files = (await this.listTargets()).filter((f) => f.kind === "settings");
+    const plan = [];
+    for (const r of await this.checkFiles(files)) {
+      const fixes = r.items.filter((x) => x.fix).map((x) => x.fix);
+      if (!fixes.length) continue;
+      const res = applyFixes(await this.app.vault.adapter.read(r.path), fixes);
+      if (res) plan.push({ path: r.path, text: res.text, done: res.done });
+    }
+    new FixModal(this.app, this, plan).open();
   }
 
   // Lists every .md file under a folder (the adapter also sees hidden folders, which the vault index skips).
@@ -736,6 +856,11 @@ class ResultModal extends obsidian.Modal {
       await navigator.clipboard.writeText(report(this.results));
       new obsidian.Notice("Report copied.");
     });
+    const nfix = this.results.reduce((k, r) => k + r.items.filter((x) => x.fix).length, 0);
+    if (nfix) {
+      const fb = bar.createEl("button", { text: "Fix " + nfix + (nfix === 1 ? " hook name" : " hook names") + (this.plugin.settings.pro ? "" : " (Pro)") });
+      fb.addEventListener("click", () => { this.close(); this.plugin.fixHooks(); });
+    }
     for (const r of this.results) {
       const shown = r.items.filter((x) => this.plugin.settings.showOk || x.level !== "ok");
       const bad = r.items.some((x) => x.level === "bad" || x.level === "warn");
@@ -772,8 +897,19 @@ class SettingTab extends obsidian.PluginSettingTab {
         this.plugin.settings.showOk = v;
         await this.plugin.saveData(this.plugin.settings);
       }));
+    el.createEl("h3", { text: "Pro (optional, paid once)" });
+    el.createEl("p", { text: "All checks are free. The Agent File Check Pro key adds Fix hook names here, plus Pro features in the Agent File Check plugin. The key is checked once with Gumroad's license service when you press Verify; nothing else is sent." });
+    const st = new obsidian.Setting(el).setName("License key").setDesc(this.plugin.settings.pro ? "Pro is on." : "Not verified yet.");
+    let val = this.plugin.settings.licenseKey || "";
+    st.addText((t) => t.setPlaceholder("License key").setValue(val).onChange((v) => { val = v; }));
+    st.addButton((b) => b.setButtonText("Verify").setCta().onClick(async () => {
+      const r = await this.plugin.setLicense(val);
+      new obsidian.Notice(r.msg);
+      this.display();
+    }));
+    if (!this.plugin.settings.pro) el.createEl("p").createEl("a", { text: "Get a license key (US$9)", href: ACC_PRO_URL });
   }
 }
 
 module.exports = AgentConfigCheck;
-module.exports._test = { checkText: checkText, report: report };
+module.exports._test = { checkText: checkText, report: report, applyFixes: applyFixes };

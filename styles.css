@@ -8,3 +8,6 @@
 .acc-modal .acc-line { white-space: nowrap; cursor: pointer; }.acc-modal .acc-bad .acc-tag { color: var(--text-error); }
 .acc-modal .acc-ok .acc-tag { color: var(--text-success); }
 .acc-modal .acc-bar { margin-bottom: 0.6em; }
+
+.acc-key { width: 100%; margin-bottom: 8px; }
+.acc-bar { display: flex; gap: 8px; flex-wrap: wrap; }
